@@ -1209,7 +1209,7 @@ static _Sensor_Adpt_ * sensorAutoCheck(struct i2c_device *p_iic,uint8 *init_buf)
 }
 
 /*******************************************************************************
-* Function Name  : CSI_Swap_D5_D6
+* Function Name  : csi_set_swap_d5_d6
 * Description    : Swaps camera data lines D5 and D6
 * Input          : Enable bit
 * Output         : None
@@ -1222,8 +1222,85 @@ void csi_set_swap_d5_d6(uint8 enable) {
         dvp_set_exchange_d5_d6(dvp_test, dvp_swap_d5_d6);
     }
 }
+/*******************************************************************************
+* Function Name  : csi_i2c_acquire
+* Description    : Opens and configures I2C2 for the detected camera sensor
+* Input          : None
+* Output         : None
+* Return         : 0 on success, -1 if I2C device or sensor is not initialized
+*******************************************************************************/
+static int32 csi_i2c_acquire(void)
+{
+    if (!iic_test || !devSensorInit || !devSensorInit->w_cmd) {
+        return -1;
+    }
+    i2c_open(iic_test, IIC_MODE_MASTER, IIC_ADDR_7BIT, 0);
+    i2c_set_baudrate(iic_test, IIC_CLK);
+    i2c_ioctl(iic_test, IIC_SDA_OUTPUT_DELAY, 20);
+    i2c_ioctl(iic_test, IIC_FILTERING, 20);
+    i2c_ioctl(iic_test, IIC_STRONG_OUTPUT, 1);
+    i2c_ioctl(iic_test, IIC_SET_DEVICE_ADDR, devSensorInit->w_cmd >> 1);
+    return 0;
+}
+/*******************************************************************************
+* Function Name  : csi_sensor_write_reg
+* Description    : Writes a single byte to a camera sensor register on demand
+                   (opens I2C2, writes register, and closes I2C2)
+* Input          : reg : sensor register address (8-bit or 16-bit)
+                   val : byte value to write
+* Output         : None
+* Return         : I2C write status (0 on success, negative on error)
+*******************************************************************************/
+int32 csi_sensor_write_reg(uint16 reg, uint8 val)
+{
+    int32 ret;
+    int8 addr_buf[2];
+    uint8 addr_len;
 
+    if (csi_i2c_acquire() < 0) {
+        return -1;
+    }
+    addr_len = devSensorInit->addr_num;
+    if (addr_len == 2) {
+        addr_buf[0] = (int8)(reg >> 8);
+        addr_buf[1] = (int8)(reg & 0xFF);
+    } else {
+        addr_buf[0] = (int8)(reg & 0xFF);
+        addr_len = 1;
+    }
+    ret = i2c_write(iic_test, addr_buf, addr_len, (int8 *)&val, 1);
+    i2c_close(iic_test);
+    return ret;
+}
+/*******************************************************************************
+* Function Name  : csi_sensor_read_reg
+* Description    : Reads a single byte from a camera sensor register on demand
+                   (opens I2C2, reads register, and closes I2C2)
+* Input          : reg : sensor register address (8-bit or 16-bit)
+* Output         : val : pointer to store the read byte
+* Return         : I2C read status (0 on success, negative on error)
+*******************************************************************************/
+int32 csi_sensor_read_reg(uint16 reg, uint8 *val)
+{
+    int32 ret;
+    int8 addr_buf[2];
+    uint8 addr_len;
 
+    if (!val || csi_i2c_acquire() < 0) {
+        return -1;
+    }
+    addr_len = devSensorInit->addr_num;
+    if (addr_len == 2) {
+        addr_buf[0] = (int8)(reg >> 8);
+        addr_buf[1] = (int8)(reg & 0xFF);
+    } else {
+        addr_buf[0] = (int8)(reg & 0xFF);
+        addr_len = 1;
+    }
+    ret = i2c_read(iic_test, addr_buf, addr_len, (int8 *)val, 1);
+    i2c_close(iic_test);
+    return ret;
+}
 
 volatile uint8 yuv_buf_head[16]__attribute__ ((section(".sbss")));;
 #if DET_EN
