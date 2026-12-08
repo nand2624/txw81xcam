@@ -1983,7 +1983,7 @@ bool csi_yuv_mode(){
 			}
 			
 	}
-	//i2c_close(iic_test);
+	i2c_close(iic_test);
 	
 	os_printf("SENSR ident ok:%d*%d\r\n",p_sensor_cmd->pixelw,p_sensor_cmd->pixelh);
 
